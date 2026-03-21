@@ -144,7 +144,7 @@ function App() {
             </div>
 
             {/* Section des Sources Cliquables */}
-            {result.sources && result.sources.length > 0 && (
+            {Array.isArray(result.sources) && result.sources.length > 0 && (
               <div className="sources-section">
                 <h3 className="sources-title">Sources consultees</h3>
                 <div className="sources-list">

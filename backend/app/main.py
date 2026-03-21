@@ -9,6 +9,7 @@ from app.database import get_db
 from app.models import SearchHistory
 from app.schemas import AnalyzeRequest, SearchHistoryResponse
 from app.services.mistral_ai import generate_synthesis
+from app.services.news_api import fetch_real_news  # Import du vrai moteur de recherche
 
 app = FastAPI()
 
@@ -26,15 +27,32 @@ async def get_history(db: AsyncSession = Depends(get_db)):
         result = await db.execute(select(SearchHistory).order_by(SearchHistory.created_at.desc()))
         history = result.scalars().all()
         
-        # CORRECTION : Conversion du texte brut en vraie liste Python
+        # On reconstruit une liste de dictionnaires propre pour FastAPI
+        clean_history = []
         for item in history:
-            if isinstance(item.sources, str):
+            # On recupere les sources et on s'assure que c'est une liste
+            sources_list = item.sources
+            
+            # Nettoyage robuste : boucle pour corriger les historiques doublement encodes
+            while isinstance(sources_list, str):
                 try:
-                    item.sources = json.loads(item.sources)
-                except json.JSONDecodeError:
-                    item.sources = []
+                    sources_list = json.loads(sources_list)
+                except Exception:
+                    break
                     
-        return history
+            if not isinstance(sources_list, list):
+                sources_list = []
+
+            # On assemble le tout proprement
+            clean_history.append({
+                "id": item.id,
+                "keyword": item.keyword,
+                "summary": item.summary,
+                "sources": sources_list,
+                "created_at": item.created_at
+            })
+            
+        return clean_history
     except Exception as e:
         print(f"ERREUR GET /api/history : {str(e)}")
         raise HTTPException(status_code=500, detail="Impossible de lire l historique")
@@ -42,14 +60,8 @@ async def get_history(db: AsyncSession = Depends(get_db)):
 @app.post("/api/analyze")
 async def analyze_topic(request: AnalyzeRequest, db: AsyncSession = Depends(get_db)):
     try:
-        # 1. Recuperation des articles (Exemple de source)
-        articles = [
-            {
-                "title": f"Recherche Google Actualites : {request.keyword}", 
-                "url": f"https://news.google.com/search?q={request.keyword}", 
-                "description": "Dernieres informations issues de la veille."
-            }
-        ]
+        # 1. Recuperation des VRAIS articles via NewsAPI
+        articles = await fetch_real_news(request.keyword)
         
         # 2. Appel a Mistral pour generer le texte
         summary_text = await generate_synthesis(request.keyword, articles)
@@ -64,11 +76,23 @@ async def analyze_topic(request: AnalyzeRequest, db: AsyncSession = Depends(get_
         await db.commit()
         await db.refresh(new_search)
         
+        # 4. On s'assure que le retour au Frontend est aussi une vraie liste
+        sources_list = new_search.sources
+        
+        while isinstance(sources_list, str):
+            try:
+                sources_list = json.loads(sources_list)
+            except Exception:
+                break
+                
+        if not isinstance(sources_list, list):
+            sources_list = []
+                
         return {
             "id": new_search.id,
             "keyword": new_search.keyword,
             "summary": new_search.summary,
-            "sources": new_search.sources,
+            "sources": sources_list,
             "created_at": new_search.created_at
         }
         

@@ -1,11 +1,14 @@
 import os
+from dotenv import load_dotenv
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-# Recuperation de l URL depuis Docker
+# 1. On charge le fichier .env en memoire
+load_dotenv()
+
+# 2. Maintenant os.getenv trouvera bien la variable !
 DATABASE_URL = os.getenv("DATABASE_URL")
 
-# Securite : on s'assure d'utiliser le pilote asynchrone
 if DATABASE_URL and DATABASE_URL.startswith("postgresql://"):
     DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1)
 
