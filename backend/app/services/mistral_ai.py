@@ -2,12 +2,20 @@ import os
 import httpx
 from fastapi import HTTPException
 
-async def generate_synthesis(keyword: str, articles: list, sentiment_filter: str = "all") -> str:
+async def generate_synthesis(keyword: str, articles: list, sentiment_filter: str = "all", language: str = "fr") -> str:
     api_key = os.getenv("MISTRAL_API_KEY")
     
     # On prepare le contexte avec les titres et descriptions des news
     context = "\n".join([f"- {a['title']}: {a['description']}" for a in articles])
     
+    # Traduction du code de langue pour les consignes de l'IA
+    lang_map = {"fr": "Français", "en": "Anglais", "es": "Espagnol"}
+    target_lang = lang_map.get(language, "Français")
+    
+    # Anti-hallucination : Si aucun vrai article n'est trouve (lien de secours uniquement)
+    if len(articles) == 1 and "Lien generique de secours" in articles[0].get("description", ""):
+        return f"Aucune actualité pertinente n'a pu être trouvée via NewsAPI pour le mot-clé **'{keyword}'** avec la langue **{target_lang}**. \n\n*Astuce : Si vous cherchez des articles dans une autre langue, veillez à traduire votre mot-clé dans la barre de recherche (ex: 'European Union' ou 'Unión Europea' au lieu de 'Union Européenne').*"
+
     # Ajout du filtre de sentiment dans le prompt
     filter_instruction = ""
     if sentiment_filter == "positive_only":
@@ -16,23 +24,27 @@ async def generate_synthesis(keyword: str, articles: list, sentiment_filter: str
         filter_instruction = "\nFILTRE STRICT : Tu dois absolument exclure toute information négative. Les 3 parties de ta synthèse doivent être UNIQUEMENT Positives ou Neutres, en utilisant UNIQUEMENT les balises [POSITIF] ou [NEUTRE]. Si les articles ne contiennent aucune information positive ou neutre, réponds EXACTEMENT par la phrase : 'Aucune actualité positive ou neutre n'a été trouvée sur ce sujet.' et ne génère aucune partie."
 
     prompt = f"""
-    Tu es un assistant de veille d'actualites. 
+    Tu es un analyste expert en veille d'actualités. 
     Sujet : {keyword}
     Articles recents trouves :
     {context}
     
     Instructions :
-    Rédige une synthèse structurée et concise de ces actualités, divisée en 3 grandes parties (ex: 1. Contexte, 2. Développements, 3. Conséquences).
-    Chaque partie doit aller à l'essentiel avec un paragraphe court et 1 à 2 points clés sous forme de liste à puces. Le but est d'avoir une lecture rapide et agréable.
-    Pour CHAQUE partie, tu dois analyser la tendance spécifique des informations présentées parmi CES 3 CHOIX STRICTS : Positive, Neutre ou Négative (aucun autre mot).
+    Rédige l'intégralité de ton analyse et de ta réponse en {target_lang}.
+    Oublie les structures génériques de type "Contexte/Développements/Conséquences". 
+    Lis attentivement les articles fournis et dégage 3 thématiques distinctes, spécifiques et indépendantes abordées dans ces actualités.
+    Pour chaque thématique, rédige une analyse détaillée en incluant des faits précis, des chiffres ou des événements concrets tirés UNIQUEMENT des sources fournies.
+    Formate chaque analyse avec une courte introduction factuelle et une liste à puces contenant les détails spécifiques.
+    Pour CHAQUE thématique, tu dois analyser la tendance spécifique des informations présentées parmi CES 3 CHOIX STRICTS : Positive, Neutre ou Négative (aucun autre mot).
     {filter_instruction}
     
     FORMAT DE REPONSE ATTENDU STRICT :
-    Pour chacune des 3 parties, commence obligatoirement par un titre de niveau 3 (###) contenant la balise de sentiment suivie du titre de la partie.
-    Les seules balises autorisées sont [POSITIF], [NEUTRE], ou [NEGATIF] (sans accent). N'utilise jamais de balise comme [MIXTE] ou [NÉGATIF].
-    Exemple exact attendu pour chaque partie :
-    ### [POSITIF] Nom de la partie
-    - Point clé concis 1...
+    Pour chacune des 3 thématiques, commence obligatoirement par un titre de niveau 3 (###) contenant la balise de sentiment suivie du titre précis de la thématique abordée.
+    ATTENTION : Tu dois IMPERATIVEMENT conserver les balises exactes en français : [POSITIF], [NEUTRE], ou [NEGATIF]. Ne les traduis PAS, même si tu rédiges en {target_lang}. L'utilisation des 3 croisillons (###) au début de chaque titre est OBLIGATOIRE.
+    Exemple exact attendu pour chaque thématique :
+    ### [POSITIF] Titre précis de la thématique (ex: Lancement du produit X en Europe)
+    - Détail factuel et précis 1...
+    - Détail factuel et précis 2...
     """
 
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}

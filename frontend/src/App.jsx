@@ -30,15 +30,19 @@ const PlayIcon = () => (
 const StopIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect></svg>
 )
+const SettingsIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+)
 
 const extractSentiment = (text) => {
   if (!text) return { sentiment: null, cleanText: '' };
   // Cherche [POSITIF], [NEUTRE] ou [NEGATIF] en début de texte (insensible à la casse)
-  const match = text.match(/^\s*\[(POSITIF|NEUTRE|NEGATIF|NÉGATIF|MIXTE)\]\s*/i);
+  const match = text.match(/^\s*\[(POSITIF|NEUTRE|NEGATIF|NÉGATIF|MIXTE|POSITIVE|NEGATIVE|NEUTRAL|POSITIVO|NEGATIVO)\]\s*/i);
   if (match) {
     let sent = match[1].toUpperCase();
-    if (sent === 'NÉGATIF') sent = 'NEGATIF';
-    if (sent === 'MIXTE') sent = 'NEUTRE';
+    if (['NÉGATIF', 'NEGATIVE', 'NEGATIVO'].includes(sent)) sent = 'NEGATIF';
+    if (['MIXTE', 'NEUTRAL'].includes(sent)) sent = 'NEUTRE';
+    if (['POSITIVE', 'POSITIVO'].includes(sent)) sent = 'POSITIF';
     return {
       sentiment: sent,
       cleanText: text.replace(match[0], '').trim()
@@ -58,6 +62,9 @@ function App() {
   const [isCopied, setIsCopied] = useState(false)
   const [sentimentFilter, setSentimentFilter] = useState('all')
   const [isPlaying, setIsPlaying] = useState(false)
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [period, setPeriod] = useState('30d')
+  const [language, setLanguage] = useState('fr')
 
   const fetchHistory = async (offset = 0, append = false) => {
     try {
@@ -168,7 +175,9 @@ function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
           keyword: searchQuery,
-          sentiment_filter: sentimentFilter
+          sentiment_filter: sentimentFilter,
+          period: period,
+          language: language
         }),
       })
 
@@ -308,6 +317,15 @@ function App() {
             />
             <button 
               type="button" 
+              className={`btn btn-icon ${isSettingsOpen ? 'active' : ''}`} 
+              disabled={isLoading}
+              onClick={() => setIsSettingsOpen(!isSettingsOpen)}
+              title="Filtres de recherche avancés"
+            >
+              <SettingsIcon />
+            </button>
+            <button 
+              type="button" 
               className={`btn btn-mic ${isListening ? 'listening' : ''}`} 
               disabled={isLoading || isListening}
               onClick={handleMicClick}
@@ -315,6 +333,28 @@ function App() {
               <MicIcon /> {isListening ? "ÉCOUTE..." : "MICROPHONE"}
             </button>
           </div>
+
+          {/* Panneau de Paramètres Avancés */}
+          {isSettingsOpen && (
+            <div className="settings-panel">
+              <div className="settings-group">
+                <label>Période :</label>
+                <select value={period} onChange={(e) => setPeriod(e.target.value)} disabled={isLoading}>
+                  <option value="24h">Dernières 24h</option>
+                  <option value="7d">7 derniers jours</option>
+                  <option value="30d">30 derniers jours</option>
+                </select>
+              </div>
+              <div className="settings-group">
+                <label>Langue :</label>
+                <select value={language} onChange={(e) => setLanguage(e.target.value)} disabled={isLoading}>
+                  <option value="fr">Français</option>
+                  <option value="en">Anglais</option>
+                  <option value="es">Espagnol</option>
+                </select>
+              </div>
+            </div>
+          )}
 
           {/* Options de Filtrage des Sentiments */}
           <div className="filter-row">
@@ -414,12 +454,13 @@ function App() {
 
                     if (typeof firstChild === 'string') {
                       // Cherche la balise de sentiment dans le titre
-                      const match = String(firstChild).match(/(.*?)\[(POSITIF|NEUTRE|NEGATIF|NÉGATIF|MIXTE)\]\s*(.*)/i);
+                      const match = String(firstChild).match(/(.*?)\[(POSITIF|NEUTRE|NEGATIF|NÉGATIF|MIXTE|POSITIVE|NEGATIVE|NEUTRAL|POSITIVO|NEGATIVO)\]\s*(.*)/i);
                       if (match) {
                         const prefix = match[1];
                         let sentiment = match[2].toUpperCase();
-                        if (sentiment === 'NÉGATIF') sentiment = 'NEGATIF';
-                        if (sentiment === 'MIXTE') sentiment = 'NEUTRE';
+                        if (['NÉGATIF', 'NEGATIVE', 'NEGATIVO'].includes(sentiment)) sentiment = 'NEGATIF';
+                        if (['MIXTE', 'NEUTRAL'].includes(sentiment)) sentiment = 'NEUTRE';
+                        if (['POSITIVE', 'POSITIVO'].includes(sentiment)) sentiment = 'POSITIF';
                         const titleText = match[3];
 
                         let badgeClass = "badge-neutral";

@@ -1,10 +1,11 @@
 import os
 import httpx
+from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
 
 load_dotenv()
 
-async def fetch_real_news(keyword: str) -> list:
+async def fetch_real_news(keyword: str, period: str = "30d", language: str = "fr") -> list:
     api_key = os.getenv("NEWS_API_KEY")
     
     # Lien de secours si la cle n'est pas trouvee
@@ -18,12 +19,29 @@ async def fetch_real_news(keyword: str) -> list:
         print("AVERTISSEMENT : NEWS_API_KEY est manquante dans le .env")
         return fallback_link
 
-    # On demande a NewsAPI les articles les plus pertinents en francais
-    url = f"https://newsapi.org/v2/everything?q={keyword}&language=fr&sortBy=relevancy&pageSize=5&apiKey={api_key}"
+    # Calcul de la date limite en fonction de la periode demandee
+    now = datetime.now(timezone.utc)
+    if period == "24h":
+        from_date = (now - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S")
+    elif period == "7d":
+        from_date = (now - timedelta(days=7)).strftime("%Y-%m-%d")
+    else:
+        # Sécurité : le plan gratuit limite à 1 mois, on utilise 28 jours pour éviter les rejets
+        from_date = (now - timedelta(days=28)).strftime("%Y-%m-%d")
+
+    # On laisse httpx encoder l'URL proprement (gère les espaces et caractères spéciaux)
+    params = {
+        "q": keyword,
+        "language": language,
+        "from": from_date,
+        "sortBy": "publishedAt",
+        "pageSize": 10, # On augmente la récolte pour avoir une dizaine d'articles
+        "apiKey": api_key
+    }
     
     async with httpx.AsyncClient(timeout=10.0) as client:
         try:
-            response = await client.get(url)
+            response = await client.get("https://newsapi.org/v2/everything", params=params)
             
             if response.status_code == 200:
                 data = response.json()

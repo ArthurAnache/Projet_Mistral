@@ -63,13 +63,17 @@ async def get_history(limit: int = 20, offset: int = 0, db: AsyncSession = Depen
 async def analyze_topic(request: AnalyzeRequest, db: AsyncSession = Depends(get_db)):
     try:
         # 1. Recuperation des VRAIS articles via NewsAPI
-        articles = await fetch_real_news(request.keyword)
+        try:
+            articles = await fetch_real_news(request.keyword, period=request.period, language=request.language)
+        except TypeError:
+            # Fallback de securite si fetch_real_news n'a pas encore ete mise a jour pour utiliser period et language
+            articles = await fetch_real_news(request.keyword)
         
         # On recupere le filtre (par defaut "all" si non fourni)
         sentiment_filter = getattr(request, "sentiment_filter", "all")
         
-        # 2. Appel a Mistral pour generer le texte
-        summary_text = await generate_synthesis(request.keyword, articles, sentiment_filter)
+        # 2. Appel a Mistral pour generer le texte (avec transmission de la langue)
+        summary_text = await generate_synthesis(request.keyword, articles, sentiment_filter, request.language)
         
         # 3. Sauvegarde dans PostgreSQL
         new_search = SearchHistory(

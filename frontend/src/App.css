@@ -235,6 +235,63 @@ input[type="text"]::placeholder {
   color: #94a3b8;
 }
 
+/* --- PARAMETRES AVANCES --- */
+.btn-icon {
+  background-color: #334155;
+  padding: 1rem;
+  color: #cbd5e1;
+}
+
+.btn-icon:hover, .btn-icon.active {
+  background-color: #475569;
+  color: white;
+}
+
+.settings-panel {
+  display: flex;
+  justify-content: center;
+  gap: 2.5rem;
+  background-color: #1e293b;
+  padding: 1.2rem;
+  border-radius: 8px;
+  border: 1px solid #334155;
+  width: 100%;
+  margin-top: -0.5rem;
+}
+
+.settings-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.settings-group label {
+  color: #94a3b8;
+  font-size: 0.9rem;
+  font-weight: bold;
+}
+
+.settings-group select {
+  padding: 0.6rem;
+  border-radius: 6px;
+  background-color: #0f172a;
+  color: #e2e8f0;
+  border: 1px solid #334155;
+  outline: none;
+  cursor: pointer;
+  font-size: 0.9rem;
+  transition: border-color 0.2s;
+}
+
+.settings-group select:focus {
+  border-color: #a855f7;
+}
+
+.settings-group select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 /* --- FILTRES DE SENTIMENT --- */
 .filter-row {
   display: flex;
