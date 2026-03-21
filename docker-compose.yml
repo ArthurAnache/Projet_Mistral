@@ -1,0 +1,37 @@
+# docker-compose.yml
+
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: mistral_user
+      POSTGRES_PASSWORD: mistral_password
+      POSTGRES_DB: mistral_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      # On passe l'URL de connexion Postgres (format asynchrone)
+      - DATABASE_URL=postgresql+asyncpg://mistral_user:mistral_password@db:5432/mistral_db
+      # Vos cles API doivent etre lues depuis votre environnement local (.env)
+      - MISTRAL_API_KEY=${MISTRAL_API_KEY}
+      - NEWS_API_KEY=${NEWS_API_KEY}
+    depends_on:
+      - db
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+
+volumes:
+  # Permet de conserver les donnees Postgres meme si on supprime le conteneur
+  postgres_data:
