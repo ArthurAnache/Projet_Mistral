@@ -1,4 +1,5 @@
 import json
+import traceback
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -64,8 +65,11 @@ async def analyze_topic(request: AnalyzeRequest, db: AsyncSession = Depends(get_
         # 1. Recuperation des VRAIS articles via NewsAPI
         articles = await fetch_real_news(request.keyword)
         
+        # On recupere le filtre (par defaut "all" si non fourni)
+        sentiment_filter = getattr(request, "sentiment_filter", "all")
+        
         # 2. Appel a Mistral pour generer le texte
-        summary_text = await generate_synthesis(request.keyword, articles)
+        summary_text = await generate_synthesis(request.keyword, articles, sentiment_filter)
         
         # 3. Sauvegarde dans PostgreSQL
         new_search = SearchHistory(
@@ -98,8 +102,10 @@ async def analyze_topic(request: AnalyzeRequest, db: AsyncSession = Depends(get_
         }
         
     except Exception as e:
-        print(f"ERREUR POST /api/analyze : {str(e)}")
-        raise HTTPException(status_code=500, detail=str(e))
+        error_msg = str(e) or repr(e)
+        print(f"ERREUR POST /api/analyze : {error_msg}")
+        traceback.print_exc() # Affiche le bloc rouge d'erreur complet dans votre terminal
+        raise HTTPException(status_code=500, detail=error_msg)
 
 @app.delete("/api/history/{item_id}")
 async def delete_history_item(item_id: int, db: AsyncSession = Depends(get_db)):

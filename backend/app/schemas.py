@@ -4,6 +4,7 @@ from typing import List, Dict, Any, Optional
 
 class AnalyzeRequest(BaseModel):
     keyword: str
+    sentiment_filter: Optional[str] = "all"
 
 class SearchHistoryResponse(BaseModel):
     id: int

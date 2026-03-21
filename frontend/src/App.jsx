@@ -25,6 +25,22 @@ const CheckIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
 )
 
+const extractSentiment = (text) => {
+  if (!text) return { sentiment: null, cleanText: '' };
+  // Cherche [POSITIF], [NEUTRE] ou [NEGATIF] en début de texte (insensible à la casse)
+  const match = text.match(/^\s*\[(POSITIF|NEUTRE|NEGATIF|NÉGATIF|MIXTE)\]\s*/i);
+  if (match) {
+    let sent = match[1].toUpperCase();
+    if (sent === 'NÉGATIF') sent = 'NEGATIF';
+    if (sent === 'MIXTE') sent = 'NEUTRE';
+    return {
+      sentiment: sent,
+      cleanText: text.replace(match[0], '').trim()
+    };
+  }
+  return { sentiment: null, cleanText: text };
+};
+
 function App() {
   const [keyword, setKeyword] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -34,6 +50,7 @@ function App() {
   const [isListening, setIsListening] = useState(false)
   const [hasMore, setHasMore] = useState(true)
   const [isCopied, setIsCopied] = useState(false)
+  const [sentimentFilter, setSentimentFilter] = useState('all')
 
   const fetchHistory = async (offset = 0, append = false) => {
     try {
@@ -138,7 +155,10 @@ function App() {
       const response = await fetch('http://127.0.0.1:8000/api/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ keyword: searchQuery }),
+        body: JSON.stringify({ 
+          keyword: searchQuery,
+          sentiment_filter: sentimentFilter
+        }),
       })
 
       if (!response.ok) throw new Error("Erreur du serveur lors de l'analyse")
@@ -155,8 +175,9 @@ function App() {
 
   const handleCopy = async () => {
     if (result && result.summary) {
+      const { cleanText } = extractSentiment(result.summary);
       try {
-        await navigator.clipboard.writeText(result.summary);
+        await navigator.clipboard.writeText(cleanText);
         setIsCopied(true);
         setTimeout(() => setIsCopied(false), 2000); // Remet le bouton a l'etat normal apres 2s
       } catch (err) {
@@ -169,6 +190,8 @@ function App() {
     e.preventDefault()
     executeSearch(keyword)
   }
+
+  const displayData = extractSentiment(result?.summary);
 
   return (
     <div className="app-layout">
@@ -253,6 +276,40 @@ function App() {
             </button>
           </div>
 
+          {/* Options de Filtrage des Sentiments */}
+          <div className="filter-row">
+            <label className="filter-label">
+              <input 
+                type="radio" 
+                name="sentiment" 
+                value="all" 
+                checked={sentimentFilter === 'all'} 
+                onChange={(e) => setSentimentFilter(e.target.value)} 
+              /> 
+              Toutes les actualités
+            </label>
+            <label className="filter-label">
+              <input 
+                type="radio" 
+                name="sentiment" 
+                value="positive_neutral" 
+                checked={sentimentFilter === 'positive_neutral'} 
+                onChange={(e) => setSentimentFilter(e.target.value)} 
+              /> 
+              Positives & Neutres
+            </label>
+            <label className="filter-label">
+              <input 
+                type="radio" 
+                name="sentiment" 
+                value="positive_only" 
+                checked={sentimentFilter === 'positive_only'} 
+                onChange={(e) => setSentimentFilter(e.target.value)} 
+              /> 
+              Positives uniquement
+            </label>
+          </div>
+
           <button type="submit" className="btn btn-synth" disabled={isLoading || !keyword.trim()}>
             <SparkleIcon /> SYNTHETISER
           </button>
@@ -291,14 +348,61 @@ function App() {
         {!isLoading && result && (
           <section className="results-section">
             <div className="results-header">
-              <h2 style={{ color: '#a855f7', margin: 0 }}>Synthese pour "{result.keyword}"</h2>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <h2 style={{ color: '#a855f7', margin: 0 }}>Synthese pour "{result.keyword}"</h2>
+                {displayData.sentiment === 'POSITIF' && <span className="badge badge-positive">Positif</span>}
+                {displayData.sentiment === 'NEUTRE' && <span className="badge badge-neutral">Neutre</span>}
+                {displayData.sentiment === 'NEGATIF' && <span className="badge badge-negative">Négatif</span>}
+              </div>
               <button className="btn-copy" onClick={handleCopy} title="Copier la synthese">
                 {isCopied ? <CheckIcon /> : <ClipboardIcon />}
                 {isCopied ? "Copié !" : "Copier"}
               </button>
             </div>
             <div className="markdown-body">
-              <ReactMarkdown>{result.summary}</ReactMarkdown>
+              <ReactMarkdown
+                components={{
+                  h3: ({ node, children, ...props }) => {
+                    const childArray = Array.isArray(children) ? children : [children];
+                    const firstChild = childArray[0];
+
+                    if (typeof firstChild === 'string') {
+                      // Cherche la balise de sentiment dans le titre
+                      const match = String(firstChild).match(/(.*?)\[(POSITIF|NEUTRE|NEGATIF|NÉGATIF|MIXTE)\]\s*(.*)/i);
+                      if (match) {
+                        const prefix = match[1];
+                        let sentiment = match[2].toUpperCase();
+                        if (sentiment === 'NÉGATIF') sentiment = 'NEGATIF';
+                        if (sentiment === 'MIXTE') sentiment = 'NEUTRE';
+                        const titleText = match[3];
+
+                        let badgeClass = "badge-neutral";
+                        let titleColor = "#cbd5e1"; // Gris (Neutre par defaut)
+                        
+                        if (sentiment === "POSITIF") {
+                          badgeClass = "badge-positive";
+                          titleColor = "#4ade80"; // Vert
+                        } else if (sentiment === "NEGATIF") {
+                          badgeClass = "badge-negative";
+                          titleColor = "#f87171"; // Rouge
+                        }
+
+                        return (
+                          <h3 style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }} {...props}>
+                            {prefix && <span>{prefix}</span>}
+                            <span className={`badge ${badgeClass}`}>{sentiment}</span>
+                            <span style={{ color: titleColor }}>{titleText}</span>
+                            {childArray.slice(1)}
+                          </h3>
+                        );
+                      }
+                    }
+                    return <h3 {...props}>{children}</h3>;
+                  }
+                }}
+              >
+                {displayData.cleanText}
+              </ReactMarkdown>
             </div>
 
             {/* Section des Sources Cliquables */}
