@@ -24,6 +24,12 @@ const TrashIcon = () => (
 const CheckIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
 )
+const PlayIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+)
+const StopIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect></svg>
+)
 
 const extractSentiment = (text) => {
   if (!text) return { sentiment: null, cleanText: '' };
@@ -51,6 +57,7 @@ function App() {
   const [hasMore, setHasMore] = useState(true)
   const [isCopied, setIsCopied] = useState(false)
   const [sentimentFilter, setSentimentFilter] = useState('all')
+  const [isPlaying, setIsPlaying] = useState(false)
 
   const fetchHistory = async (offset = 0, append = false) => {
     try {
@@ -147,6 +154,10 @@ function App() {
   const executeSearch = async (searchQuery) => {
     if (!searchQuery.trim()) return
 
+    // On coupe l'audio en cours s'il y en a un
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel()
+    setIsPlaying(false)
+
     setIsLoading(true)
     setError(null)
     setResult(null)
@@ -186,6 +197,31 @@ function App() {
     }
   };
 
+  const toggleAudio = () => {
+    if (!('speechSynthesis' in window)) {
+      alert("Votre navigateur ne supporte pas la synthèse vocale.");
+      return;
+    }
+
+    if (isPlaying) {
+      window.speechSynthesis.cancel();
+      setIsPlaying(false);
+    } else {
+      const { cleanText } = extractSentiment(result.summary);
+      // Retire les balises markdown (comme # et *) pour une lecture vocale naturelle
+      const textToRead = cleanText.replace(/[#*]/g, '');
+      
+      const utterance = new SpeechSynthesisUtterance(textToRead);
+      utterance.lang = 'fr-FR';
+      
+      utterance.onend = () => setIsPlaying(false);
+      utterance.onerror = () => setIsPlaying(false);
+      
+      window.speechSynthesis.speak(utterance);
+      setIsPlaying(true);
+    }
+  };
+
   const handleSearch = (e) => {
     e.preventDefault()
     executeSearch(keyword)
@@ -211,7 +247,11 @@ function App() {
               <div 
                 key={item.id} 
                 className="history-item" 
-                onClick={() => setResult(item)}
+                onClick={() => {
+                  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+                  setIsPlaying(false);
+                  setResult(item);
+                }}
               >
                 <div className="history-content">
                   <div className="history-keyword">
@@ -354,10 +394,16 @@ function App() {
                 {displayData.sentiment === 'NEUTRE' && <span className="badge badge-neutral">Neutre</span>}
                 {displayData.sentiment === 'NEGATIF' && <span className="badge badge-negative">Négatif</span>}
               </div>
-              <button className="btn-copy" onClick={handleCopy} title="Copier la synthese">
-                {isCopied ? <CheckIcon /> : <ClipboardIcon />}
-                {isCopied ? "Copié !" : "Copier"}
-              </button>
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <button className="btn-action" onClick={toggleAudio} title="Écouter la synthese">
+                  {isPlaying ? <StopIcon /> : <PlayIcon />}
+                  {isPlaying ? "Arrêter" : "Écouter"}
+                </button>
+                <button className="btn-action" onClick={handleCopy} title="Copier la synthese">
+                  {isCopied ? <CheckIcon /> : <ClipboardIcon />}
+                  {isCopied ? "Copié !" : "Copier"}
+                </button>
+              </div>
             </div>
             <div className="markdown-body">
               <ReactMarkdown

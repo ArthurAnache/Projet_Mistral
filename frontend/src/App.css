@@ -392,7 +392,7 @@ input[type="text"]::placeholder {
   border: 1px solid rgba(239, 68, 68, 0.3);
 }
 
-.btn-copy {
+.btn-action {
   background-color: transparent;
   border: 1px solid #334155;
   color: #94a3b8;
@@ -407,7 +407,7 @@ input[type="text"]::placeholder {
   transition: all 0.2s ease;
 }
 
-.btn-copy:hover {
+.btn-action:hover {
   background-color: #334155;
   color: #e2e8f0;
   border-color: #64748b;
