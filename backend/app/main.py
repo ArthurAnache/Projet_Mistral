@@ -3,6 +3,7 @@ from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
+from sqlalchemy import delete
 from typing import List
 
 from app.database import get_db
@@ -22,9 +23,9 @@ app.add_middleware(
 )
 
 @app.get("/api/history", response_model=List[SearchHistoryResponse])
-async def get_history(db: AsyncSession = Depends(get_db)):
+async def get_history(limit: int = 20, offset: int = 0, db: AsyncSession = Depends(get_db)):
     try:
-        result = await db.execute(select(SearchHistory).order_by(SearchHistory.created_at.desc()))
+        result = await db.execute(select(SearchHistory).order_by(SearchHistory.created_at.desc()).limit(limit).offset(offset))
         history = result.scalars().all()
         
         # On reconstruit une liste de dictionnaires propre pour FastAPI
@@ -99,3 +100,28 @@ async def analyze_topic(request: AnalyzeRequest, db: AsyncSession = Depends(get_
     except Exception as e:
         print(f"ERREUR POST /api/analyze : {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
+
+@app.delete("/api/history/{item_id}")
+async def delete_history_item(item_id: int, db: AsyncSession = Depends(get_db)):
+    try:
+        result = await db.execute(select(SearchHistory).where(SearchHistory.id == item_id))
+        item = result.scalar_one_or_none()
+        if not item:
+            raise HTTPException(status_code=404, detail="Recherche non trouvee")
+        
+        await db.delete(item)
+        await db.commit()
+        return {"message": "Recherche supprimee avec succes"}
+    except Exception as e:
+        print(f"ERREUR DELETE /api/history/{item_id} : {str(e)}")
+        raise HTTPException(status_code=500, detail="Impossible de supprimer la recherche")
+
+@app.delete("/api/history")
+async def clear_history(db: AsyncSession = Depends(get_db)):
+    try:
+        await db.execute(delete(SearchHistory))
+        await db.commit()
+        return {"message": "Historique vide avec succes"}
+    except Exception as e:
+        print(f"ERREUR DELETE /api/history : {str(e)}")
+        raise HTTPException(status_code=500, detail="Impossible de vider l historique")
