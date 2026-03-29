@@ -62,46 +62,45 @@ async def get_history(limit: int = 20, offset: int = 0, db: AsyncSession = Depen
 @app.post("/api/analyze")
 async def analyze_topic(request: AnalyzeRequest, db: AsyncSession = Depends(get_db)):
     try:
-        # 1. Recuperation des VRAIS articles via NewsAPI
-        try:
-            articles = await fetch_real_news(request.keyword, period=request.period, language=request.language)
-        except TypeError:
-            # Fallback de securite si fetch_real_news n'a pas encore ete mise a jour pour utiliser period et language
-            articles = await fetch_real_news(request.keyword)
+        # 1. Recuperation des articles en filtrant par la langue choisie par l'utilisateur.
+        articles = await fetch_real_news(request.keyword, period=request.period, language=request.language)
         
-        # On recupere le filtre (par defaut "all" si non fourni)
+        # 2. On recupere le filtre (par defaut "all" si non fourni)
         sentiment_filter = getattr(request, "sentiment_filter", "all")
         
-        # 2. Appel a Mistral pour generer le texte (avec transmission de la langue)
-        summary_text = await generate_synthesis(request.keyword, articles, sentiment_filter, request.language)
+        # 3. Appel a Mistral pour generer la synthese et extraire les sources pertinentes
+        synthesis_result = await generate_synthesis(request.keyword, articles, sentiment_filter, request.language)
+        summary_text = synthesis_result.get("summary", "")
+        curated_sources = synthesis_result.get("sources", [])
         
-        # 3. Sauvegarde dans PostgreSQL
+        # 4. Sauvegarde dans PostgreSQL avec les sources ciblées par l'IA
         new_search = SearchHistory(
             keyword=request.keyword,
             summary=summary_text,
-            sources=articles
+            sources=curated_sources
         )
         db.add(new_search)
         await db.commit()
         await db.refresh(new_search)
         
-        # 4. On s'assure que le retour au Frontend est aussi une vraie liste
-        sources_list = new_search.sources
+        # 5. On s'assure que le retour au Frontend est aussi une vraie liste
+        # new_search.sources contient maintenant la liste organisée par l'IA
+        final_sources = new_search.sources
         
-        while isinstance(sources_list, str):
+        while isinstance(final_sources, str):
             try:
-                sources_list = json.loads(sources_list)
+                final_sources = json.loads(final_sources)
             except Exception:
                 break
                 
-        if not isinstance(sources_list, list):
-            sources_list = []
+        if not isinstance(final_sources, list):
+            final_sources = []
                 
         return {
             "id": new_search.id,
             "keyword": new_search.keyword,
             "summary": new_search.summary,
-            "sources": sources_list,
+            "sources": final_sources,
             "created_at": new_search.created_at
         }
         

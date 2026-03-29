@@ -2,10 +2,11 @@ import os
 import httpx
 from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
+from typing import Optional
 
 load_dotenv()
 
-async def fetch_real_news(keyword: str, period: str = "30d", language: str = "fr") -> list:
+async def fetch_real_news(keyword: str, period: str = "30d", language: Optional[str] = None) -> list:
     api_key = os.getenv("NEWS_API_KEY")
     
     # Lien de secours si la cle n'est pas trouvee
@@ -21,8 +22,8 @@ async def fetch_real_news(keyword: str, period: str = "30d", language: str = "fr
 
     # Calcul de la date limite en fonction de la periode demandee
     now = datetime.now(timezone.utc)
-    if period == "24h":
-        from_date = (now - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S")
+    if period == "48h":
+        from_date = (now - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%S")
     elif period == "7d":
         from_date = (now - timedelta(days=7)).strftime("%Y-%m-%d")
     else:
@@ -31,13 +32,14 @@ async def fetch_real_news(keyword: str, period: str = "30d", language: str = "fr
 
     # On laisse httpx encoder l'URL proprement (gère les espaces et caractères spéciaux)
     params = {
-        "q": keyword,
-        "language": language,
+        "q": f'"{keyword}"',  # Guillemets pour forcer la correspondance exacte
         "from": from_date,
-        "sortBy": "publishedAt",
+        "sortBy": "relevancy",  # Tri par pertinence plutôt que par nouveauté pure
         "pageSize": 10, # On augmente la récolte pour avoir une dizaine d'articles
         "apiKey": api_key
     }
+    if language:
+        params["language"] = language
     
     async with httpx.AsyncClient(timeout=10.0) as client:
         try:

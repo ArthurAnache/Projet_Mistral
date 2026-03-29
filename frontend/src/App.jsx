@@ -51,6 +51,8 @@ const extractSentiment = (text) => {
   return { sentiment: null, cleanText: text };
 };
 
+const API_BASE_URL = 'http://127.0.0.1:8000';
+
 function App() {
   const [keyword, setKeyword] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -68,7 +70,7 @@ function App() {
 
   const fetchHistory = async (offset = 0, append = false) => {
     try {
-      const response = await fetch(`http://127.0.0.1:8000/api/history?limit=20&offset=${offset}`)
+      const response = await fetch(`${API_BASE_URL}/api/history?limit=20&offset=${offset}`)
       if (response.ok) {
         const data = await response.json()
         if (data.length < 20) setHasMore(false)
@@ -89,7 +91,7 @@ function App() {
   const handleDeleteItem = async (e, id) => {
     e.stopPropagation(); // Empeche le clic de selectionner l'historique
     try {
-      const response = await fetch(`http://127.0.0.1:8000/api/history/${id}`, {
+      const response = await fetch(`${API_BASE_URL}/api/history/${id}`, {
         method: 'DELETE',
       });
       if (response.ok) {
@@ -109,7 +111,7 @@ function App() {
   const handleClearHistory = async () => {
     if (!window.confirm("Voulez-vous vraiment vider tout l'historique ?")) return;
     try {
-      const response = await fetch(`http://127.0.0.1:8000/api/history`, {
+      const response = await fetch(`${API_BASE_URL}/api/history`, {
         method: 'DELETE',
       });
       if (response.ok) {
@@ -170,7 +172,7 @@ function App() {
     setResult(null)
 
     try {
-      const response = await fetch('http://127.0.0.1:8000/api/analyze', {
+      const response = await fetch(`${API_BASE_URL}/api/analyze`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
@@ -340,7 +342,7 @@ function App() {
               <div className="settings-group">
                 <label>Période :</label>
                 <select value={period} onChange={(e) => setPeriod(e.target.value)} disabled={isLoading}>
-                  <option value="24h">Dernières 24h</option>
+                  <option value="48h">Dernières 48h</option>
                   <option value="7d">7 derniers jours</option>
                   <option value="30d">30 derniers jours</option>
                 </select>
@@ -351,6 +353,11 @@ function App() {
                   <option value="fr">Français</option>
                   <option value="en">Anglais</option>
                   <option value="es">Espagnol</option>
+                  <option value="de">Allemand</option>
+                  <option value="pt">Portugais</option>
+                  <option value="ru">Russe</option>
+                  <option value="zh">Chinois</option>
+                  <option value="ja">Japonais</option>
                 </select>
               </div>
             </div>
